@@ -65,7 +65,7 @@ They are inert; do not expect them to appear by guessing at a flag name.
 | `installer -pkginfo` restart behaviour | `--query RestartAction` (`.pkg` only) or the `Restart required:` line after a successful MSI install |
 | Receipts in `/var/db/receipts` | **No counterpart.** See below |
 | `pkgutil --pkgs`, `--forget`, `--files` | No counterpart. Use `Get-Package` / Programs and Features for MSI products only |
-| `installer.log` in `/var/log` | `%ProgramData%\ManagedUtilities\logs\sbin-installer.log` |
+| `installer.log` in `/var/log` | `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer.log`, with `events.jsonl` beside it |
 | `munkipkg` | [cimipkg](https://github.com/windowsadmins/cimian-pkg) — the builder half of this pair |
 
 ## Receipts: the biggest difference

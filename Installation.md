@@ -168,13 +168,24 @@ Uninstalling does not remove the log directory. Clear it manually if you want it
 gone:
 
 ```powershell
-Remove-Item 'C:\ProgramData\ManagedUtilities\logs\sbin-installer*' -Recurse -Force
+Remove-Item 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer*' -Recurse -Force
 ```
 
-Note that `C:\ProgramData\ManagedUtilities\logs` is shared with other small
-utilities that use the same logging convention. Delete only the
-`sbin-installer` file, its `.1`–`.5` generations, and the `sbin-installer`
-sub-directory of verbose MSI logs.
+`C:\ProgramData\ManagedUtilities\logs` is shared with other small utilities that use
+the same logging convention, and inside each `yyyy-MM-dd` day directory so is
+`events.jsonl`. The glob above targets only this tool's files: `sbin-installer.log`,
+its `.1`–`.5` generations, and the `sbin-installer` sub-directory of verbose MSI
+logs. Do not delete the day directories themselves or `events.jsonl` — both belong
+to every tool that logged that day. This tool's records inside `events.jsonl` carry
+`"tool":"sbin-installer"` and can be filtered out if you need them gone:
+
+```powershell
+Get-ChildItem 'C:\ProgramData\ManagedUtilities\logs\*\events.jsonl' | ForEach-Object {
+  (Get-Content $_) | Where-Object { $_ -notmatch '"tool":"sbin-installer"' } | Set-Content $_
+}
+```
+
+Left alone, everything ages out on its own after 30 days.
 
 ## Upgrading
 

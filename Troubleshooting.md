@@ -3,7 +3,14 @@
 Start here for any failure:
 
 ```powershell
-Get-Content C:\ProgramData\ManagedUtilities\logs\sbin-installer.log -Tail 50
+Get-Content "C:\ProgramData\ManagedUtilities\logs\$(Get-Date -Format 'yyyy-MM-dd')\sbin-installer.log" -Tail 50
+```
+
+The log lives in a directory named for the day. To look at a failure from an earlier
+day, name that day instead, or search the retained set at once:
+
+```powershell
+Select-String -Path 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer.log' -Pattern 'Install finished'
 ```
 
 Every run writes an `Install requested` line and a matching `Install finished` line
@@ -66,9 +73,9 @@ code.
   every captured line is printed.
 - A pre-script failure means the payload was never copied. A post-script failure
   means it *was* — the copy is not rolled back.
-- The extraction directory is deliberately **not** deleted when an install fails,
-  so the script and payload are still on disk. Find it under `%TEMP%\p_*` (or your
-  `--temp-dir`) and run the script by hand.
+- The extraction directory is deleted on every exit path, failures included, so the
+  script and payload are **not** left on disk for you to inspect. To run the script
+  by hand, unzip the package yourself into a directory of your own.
 
 **Common causes in practice.**
 
@@ -170,21 +177,30 @@ and appends the lines that explain it.
 
 Those lines are: custom-action script output (`CimianPreinstall`,
 `CimianPostinstall`, `CimianUninstall` markers), any LaunchCondition rejection
-text, and the failing action with its `Return value 3`. The tail of each
-`%ProgramData%\ManagedInstalls\Logs\cimipkg-<ProductName>-*.log` is appended after
-that, because the MSI log records only that a custom action failed, never what the
-script said.
+text, and the failing action with its `Return value 3`. The tail of each cimipkg
+script log is appended after that, because the MSI log records only that a custom
+action failed, never what the script said. Those are read from
+`%ProgramData%\ManagedInstalls\logs\packages\<ProductName>\<phase>.log`, falling
+back to the older flat
+`%ProgramData%\ManagedInstalls\logs\cimipkg-<ProductName>-Cimian<Phase>.log` for
+packages built before cimipkg moved to a directory per package.
+
+If the diagnostics stop at a bare line-and-column report such as
+`CimianPostinstall: PowerShell script exited 1 Line 107, Column 3` with nothing the
+script printed, check that one of those two paths exists for the product. Older
+builds of this tool read only the flat name and so found nothing for any package
+built by current cimipkg.
 
 The full log is at the path printed as `Log:` in the output:
 
 ```powershell
-Get-Content C:\ProgramData\ManagedUtilities\logs\sbin-installer\cimian_msi_myapp_20260903_091402.log -Tail 200
+Get-Content 'C:\ProgramData\ManagedUtilities\logs\2026-09-03\sbin-installer\cimian_msi_myapp_20260903_091402.log' -Tail 200
 ```
 
-Search a verbose log for the point of failure directly:
+Search every retained verbose log for the point of failure directly:
 
 ```powershell
-Select-String -Path C:\ProgramData\ManagedUtilities\logs\sbin-installer\cimian_msi_*.log -Pattern 'Return value 3'
+Select-String -Path 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer\cimian_msi_*.log' -Pattern 'Return value 3'
 ```
 
 ---
@@ -248,6 +264,28 @@ left with neither version.
 **Fix.** Re-run the install. The conflict scan will now find nothing to remove and
 go straight to installing. If it fails again, read the verbose log — the failure is
 not the conflict logic.
+
+---
+
+## `Unexpected error during MSI installation`, and the log stops after `Removing N conflicting product(s)`
+
+**Cause.** A removal threw. This was a real failure mode: the removal path caught
+`InstallerException` and nothing else, so any other exception escaped and failed the
+whole install under that generic message. The signature is that neither `Removed:`
+nor `Warning: could not remove` appears between
+`Removing 1 conflicting product(s)` and the failure — the throw is inside the
+uninstall, not in how its result was handled. It was seen on a product registered
+under the MSI's `UpgradeCode` while not actually installed, which threw
+`This action is only valid for products that are currently installed`; the package
+could then never update on that machine again, failing identically on every new
+version.
+
+**Fix.** Upgrade `sbin-installer`. A failed conflict removal no longer aborts the
+install, however it failed: the run now logs
+`Warning: could not remove <product> (<ExceptionType>): <message>. Continuing with
+the install.` and proceeds. If you still need the machine unstuck on an older build,
+clear the stale registration by hand with `msiexec /x <ProductCode>` or by removing
+the orphaned `UpgradeCode` entry, then re-run.
 
 ---
 
@@ -325,28 +363,39 @@ assembly version will print the current time instead.
 
 ## Temporary directories accumulating
 
-The extraction directory is deleted on success and on an extraction failure, but is
-kept after a failed install so you can inspect it. The `.pkg` script wrapper
-(`sbin-wrapper-*.ps1`) and the extracted Chocolatey helper shim
-(`chocolatey-helpers-*.ps1`) are never cleaned up.
+The extraction directory (`p_*`) is deleted on every exit path, so it should not
+accumulate at all. If you find them piling up, they are from a build before that
+change, or from a run that was killed outright — cleanup is in a `finally`, which a
+process termination does not run.
 
 ```powershell
 Get-ChildItem $env:TEMP -Filter 'p_*' -Directory | Where-Object LastWriteTime -lt (Get-Date).AddDays(-7)
 ```
 
+The `.pkg` script wrapper (`sbin-wrapper-*.ps1`) and the extracted Chocolatey helper
+shim (`chocolatey-helpers-*.ps1`) genuinely are never cleaned up. They are small, but
+there is one per run.
+
 ```powershell
 Get-ChildItem $env:TEMP -Filter 'sbin-wrapper-*.ps1' | Where-Object LastWriteTime -lt (Get-Date).AddDays(-7)
 ```
 
-Verbose MSI logs are the one thing that does self-manage: anything older than 30
-days is pruned at startup.
+The tool's own logs self-manage: day directories under
+`C:\ProgramData\ManagedUtilities\logs` are deleted whole once they are more than 30
+days old, which takes the verbose MSI logs nested inside them with it.
 
 ---
 
 ## Log file is not where the documentation says
 
-The tool log goes to `%ProgramData%\ManagedUtilities\logs\sbin-installer.log` only
-when that directory can be created and appended to. A non-elevated run typically
-cannot, and falls back to `%LOCALAPPDATA%\sbin-installer\logs\sbin-installer.log`,
-or `%TEMP%` if even that is unavailable. Verbose MSI logs fall back to `%TEMP%` on
-the same principle — a logging problem never blocks an install.
+Two things move it. First, the day: the log is at
+`%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer.log`, not directly
+under `logs\`, so a path or a glob written against the root finds nothing. Second,
+the account: the shared location is used only when that directory can be created and
+the log appended to. A non-elevated run typically cannot, and falls back to
+`%LOCALAPPDATA%\sbin-installer\logs\<yyyy-MM-dd>\sbin-installer.log`, or `%TEMP%` if
+even that is unavailable. Verbose MSI logs fall back to `%TEMP%` on the same
+principle — a logging problem never blocks an install.
+
+A process that was already running at midnight re-resolves the day on every entry,
+so its later lines are in the *next* day's directory, not the one it started in.

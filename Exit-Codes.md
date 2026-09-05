@@ -99,7 +99,16 @@ signal, check the printed line or the log entry.
 Every run writes a terminal line with the exit code, whichever path it took:
 
 ```powershell
-Select-String -Path C:\ProgramData\ManagedUtilities\logs\sbin-installer.log -Pattern 'Install finished' | Select-Object -Last 10
+Select-String -Path 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer.log' -Pattern 'Install finished' | Select-Object -Last 10
+```
+
+The extra path segment is the day directory the log now lives in. The same outcome
+is in `events.jsonl` beside it, where the exit code can be read without parsing the
+line:
+
+```powershell
+Get-ChildItem 'C:\ProgramData\ManagedUtilities\logs\*\events.jsonl' | Get-Content |
+  ConvertFrom-Json | Where-Object { $_.tool -eq 'sbin-installer' -and $_.message -like 'Install finished*' }
 ```
 
 The line format is:

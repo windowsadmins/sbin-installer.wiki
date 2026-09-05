@@ -134,10 +134,14 @@ no script timeout at all.
 
 ### Where are the logs?
 
-`%ProgramData%\ManagedUtilities\logs\sbin-installer.log`, rolling at 5 MB across
-five generations, falling back to `%LOCALAPPDATA%\sbin-installer\logs\` when the
-shared directory is not writable. Verbose Windows Installer logs go in the
-`sbin-installer` sub-directory beside it and are pruned after 30 days. Details on
+In a directory named for the day:
+`%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer.log`, with the
+structured `events.jsonl` stream beside it, rolling at 5 MB across five generations
+within that directory, and falling back to
+`%LOCALAPPDATA%\sbin-installer\logs\<yyyy-MM-dd>\` when the shared directory is not
+writable. Verbose Windows Installer logs go in the `sbin-installer` sub-directory of
+the same day directory. Day directories older than 30 days are deleted whole, which
+is what now retires the verbose logs too. Details on
 [Configuration](Configuration#log-files).
 
 ### A 1603 tells me nothing. What now?
@@ -145,9 +149,11 @@ shared directory is not writable. Verbose Windows Installer logs go in the
 The tool already dug for you. On any Windows Installer failure it reads back the
 verbose log and prints the custom-action script output, any LaunchCondition text,
 and the failing action with its `Return value 3`, under a
-`--- failure diagnostics from MSI log ---` header. It also appends the tail of
-`%ProgramData%\ManagedInstalls\Logs\cimipkg-<ProductName>-*.log`, which is the only
-place a cimipkg custom action's actual script output lands. See
+`--- failure diagnostics from MSI log ---` header. It also appends the tail of the
+cimipkg script log — `%ProgramData%\ManagedInstalls\logs\packages\<ProductName>\`
+for current packages, the older flat `cimipkg-<ProductName>-Cimian<Phase>.log` at
+the logs root for ones built before that change — which is the only place a cimipkg
+custom action's actual script output lands. See
 [Troubleshooting](Troubleshooting#msi-installation-failed-error-code-1603).
 
 ### What is the relationship to cimipkg?

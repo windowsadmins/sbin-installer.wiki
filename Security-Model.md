@@ -80,9 +80,10 @@ integrity matters to you, ship it as an MSI custom action instead.
 
 Archive packages are extracted to `%TEMP%\p_<guid>` (or under `--temp-dir`) with
 no permission hardening beyond what the directory already has. The extraction
-directory is deleted on success but **kept after a failed install**, deliberately,
-so the failure can be diagnosed — which means package contents can persist on disk
-after a failure.
+directory is deleted on **every** exit path, success or failure, from a `finally`.
+Package contents therefore do not persist on disk after a failed install, as they
+once did. A killed process is the exception: a termination does not run the
+`finally`, so the tree survives until something else removes it.
 
 The Chocolatey helper shim and the rewritten `.pkg` script wrapper are also written
 into `%TEMP%` and are never cleaned up.
@@ -96,8 +97,9 @@ non-confidential and non-persistent.
 
 | Written | Where |
 |---|---|
-| Log entries, including the full package path and options | `%ProgramData%\ManagedUtilities\logs\sbin-installer.log`, or the per-user fallback |
-| Verbose Windows Installer logs, including custom-action script output | `%ProgramData%\ManagedUtilities\logs\sbin-installer\` |
+| Log entries, including the full package path and options | `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer.log`, or the per-user fallback |
+| The same entries as JSON, in a stream shared with any sibling tool logging that day | `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\events.jsonl` |
+| Verbose Windows Installer logs, including custom-action script output | `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer\` |
 | Extracted package contents | `%TEMP%` or `--temp-dir` |
 | Payload files | The package's install location |
 | MSI product registration | Windows Installer, for `.msi` only |

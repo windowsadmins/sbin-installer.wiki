@@ -55,7 +55,10 @@ flowchart TD
     I --> K[Post-script]
     J --> K
     K -->|non-zero| G
-    K -->|zero| L[Delete temp, report success]
+    K -->|zero| L[Report success]
+    E --> M[Delete temp]
+    G --> M
+    L --> M
 ```
 
 ### Extraction
@@ -74,9 +77,19 @@ Otherwise, projected paths over 200 characters produce a warning and paths at or
 over 260 produce an error listing the five longest offenders — the fix in both
 cases is `--temp-dir C:\Temp`.
 
-The temp directory is deleted on success, on an extraction failure, and after
-`--pkginfo` / `--query`. It is deliberately *not* deleted when an install fails
-part-way, so the payload and scripts are still there to inspect.
+The temp directory is deleted on every exit path — success, a script that returned
+non-zero, a blocked application, a copy error, an extraction failure, and after
+`--pkginfo` / `--query`. The cleanup is in a `finally`, so no ordinary failure can
+skip it, and a deletion that itself fails is logged as a warning and does not change
+the exit code.
+
+It used to be kept after a part-way failure, on the theory that the payload was
+worth inspecting. That is no longer true, and the reason is worth knowing before you
+consider putting it back: a package that unpacks and then fails is normally retried
+on a schedule, and a multi-gigabyte payload left behind on each attempt fills the
+volume — after which installs that would otherwise have worked start failing for
+want of disk. To inspect a payload, unzip the package by hand into a directory of
+your own — both `.nupkg` and `.pkg` are ZIP archives.
 
 ### Elevation decision
 
@@ -146,6 +159,18 @@ anything:
 **Conflicts are removed before the install, not after.** That way the new
 package's files are written last and nothing an uninstall touched is left missing.
 
+**A conflict that cannot be removed never aborts the install.** Removing a conflict
+is best-effort work in service of the install; it must not be able to prevent the
+install it exists to enable. Both a failed removal *result* and an exception thrown
+out of the removal are caught, recorded as a `Warning: could not remove <product>`
+line, and the install proceeds. The exception case is the one that was missing: only
+`InstallerException` was caught, so anything else escaped to the outer handler and
+failed the whole install as `Unexpected error during MSI installation`. A product
+registered under an `UpgradeCode` while not actually installed threw
+`This action is only valid for products that are currently installed`, and the
+package could then never update on that machine again. The warning names the
+exception type, because the message alone did not identify where it came from.
+
 **There is never a `REINSTALL` / repair pass.** The repair engine trips Windows
 SecureRepair on managed clients and aborts with 1603/1625. A plain install lets an
 MSI run its own sequence — custom-action scripts, payload overwrite through
@@ -188,10 +213,30 @@ log, and an earlier version of this code spent its whole budget on custom action
 being scheduled at the start of the sequence.
 
 The MSI log records that a custom action failed but never what the script said. So
-the tool additionally appends the last 25 lines of each of
-`%ProgramData%\ManagedInstalls\Logs\cimipkg-<ProductName>-CimianPreinstall.log`,
-`-CimianPostinstall.log` and `-CimianUninstall.log` when they exist. Without that,
-a 1720 cannot be diagnosed without getting onto the machine.
+the tool additionally appends the last 25 lines of the preinstall, postinstall and
+uninstall script logs when they exist. Without that, a 1720 cannot be diagnosed
+without getting onto the machine.
+
+Two cimipkg layouts are live in the field, so each phase is resolved against both,
+current layout first:
+
+```text
+%ProgramData%\ManagedInstalls\logs\packages\<ProductName>\postinstall.log
+%ProgramData%\ManagedInstalls\logs\cimipkg-<ProductName>-CimianPostinstall.log
+```
+
+Current cimipkg writes one directory per package, naming the file after the custom
+action with the `Cimian` prefix stripped and the remainder lowercased. The flat name
+at the logs root is what packages built before that change still write; the managing
+client relocates stragglers into the current layout when it next runs. Reading only
+the flat name — which is what this used to do — finds nothing for any package built
+by current cimipkg, so a failed custom action reported the line number it died on
+and never the message it printed.
+
+`ProductName` reaches a filesystem path here, and cimipkg substitutes an underscore
+for each character NTFS rejects when it builds the directory, so the same
+substitution is applied before the lookup. Without it a product with a slash or a
+colon in its name never resolves.
 
 ## MSI uninstall
 
@@ -205,9 +250,10 @@ success with a restart pending.
 
 | Path | Contents | Lifetime |
 |---|---|---|
-| `%ProgramData%\ManagedUtilities\logs\sbin-installer.log` | One line per event, all runs | Rolls at 5 MB, 5 generations |
-| `%ProgramData%\ManagedUtilities\logs\sbin-installer\cimian_msi_*.log` | Verbose Windows Installer log, one per MSI install | Pruned at 30 days on startup |
-| `%TEMP%\p_<guid>` | Archive extraction | Deleted on success; kept after a failed install |
+| `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer.log` | One line per event, every run that day | Rolls at 5 MB, 5 generations; day directory removed at 30 days |
+| `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\events.jsonl` | The same entries as JSON, one object per line, shared with any sibling tool logging that day | Removed with the day directory at 30 days |
+| `%ProgramData%\ManagedUtilities\logs\<yyyy-MM-dd>\sbin-installer\cimian_msi_*.log` | Verbose Windows Installer log, one per MSI install | Removed with the day directory at 30 days |
+| `%TEMP%\p_<guid>` | Archive extraction | Deleted on every exit path, success or failure |
 | `%TEMP%\sbin-wrapper-<guid>.ps1` | Rewritten `.pkg` script | Not cleaned up |
 | `%TEMP%\chocolatey-helpers-<guid>.ps1` | Extracted helper shim | Not cleaned up |
 | Windows Installer product registration | MSI installs only | Until uninstalled |
