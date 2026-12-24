@@ -90,13 +90,16 @@ There are two independent restart signals and they do not share a mechanism:
 
 `.nupkg` packages never report a restart action.
 
+Do not rely on the line or the exit code alone to detect that an `.msi` install
+needs a reboot; the current code may finish a 3010 as a plain success.
+
 Neither signal reboots the machine, and neither is written anywhere a management
 tool can find later except the tool log. If your orchestration needs a reboot
 signal, check the printed line or the log entry.
 
 ## Reading the outcome from the log
 
-Every run writes a terminal line with the exit code, whichever path it took:
+Every install writes a terminal line with the exit code, whichever path it took:
 
 ```powershell
 Select-String -Path 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer.log' -Pattern 'Install finished' | Select-Object -Last 10

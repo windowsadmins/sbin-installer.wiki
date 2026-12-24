@@ -69,7 +69,8 @@ than as a raw exception.
 
 Extraction goes to `<temp>\p_<32-hex-guid>`, where `<temp>` is `%TEMP%` or the
 `--temp-dir` you supplied. A custom temp directory that cannot be created falls
-back to `%TEMP%` with a warning rather than failing.
+back to `%TEMP%` with a warning rather than failing. `--temp-dir` applies to installs
+only; `--pkginfo` and `--query` always extract into `%TEMP%`.
 
 Before extracting, entry paths are measured. If `LongPathsEnabled` is set in the
 registry the check is skipped entirely (the executable is built `longPathAware`).
@@ -98,8 +99,8 @@ Elevation is only *required* when the tool can see it will need it:
 | Situation | Elevation required |
 |---|---|
 | Copy-type package whose resolved destination starts with `C:\Program Files`, `C:\Windows`, `C:\ProgramData`, `C:\System`, or is exactly `C:\` | Yes |
-| Package has any pre/post or Chocolatey script | Yes |
-| Copy-type package installing elsewhere, with no scripts | No |
+| Installer-type or script-only package with any pre/post or Chocolatey script | Yes |
+| Copy-type package installing elsewhere, with or without scripts | No |
 
 The check is made before any work happens, so a non-elevated run either does the
 whole install or does nothing at all. Detection is a Windows administrator role

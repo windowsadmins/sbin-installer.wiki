@@ -11,7 +11,7 @@ carries its own .NET runtime, so nothing needs to be installed alongside it.
 | Architectures | x64 and ARM64. No x86 release binary is published |
 | Runtime | None — the binary is self-contained |
 | PowerShell | Required only to run package scripts. PowerShell 7 (`pwsh.exe`) is preferred, Windows PowerShell 5.1 is the fallback |
-| Privileges | Administrator for anything installing into `C:\Program Files`, `C:\Windows`, `C:\ProgramData`, `C:\System` or `C:\`, and for any package carrying a script |
+| Privileges | Administrator for anything installing into `C:\Program Files`, `C:\Windows`, `C:\ProgramData`, `C:\System` or `C:\`, and for any installer-type or script-only package that carries a script |
 
 Long-path support is compiled in (`longPathAware`), so with `LongPathsEnabled` set
 in the registry the tool can extract packages whose paths exceed 260 characters.
@@ -56,6 +56,10 @@ git clone https://github.com/windowsadmins/sbin-installer.git
 ```
 
 ```powershell
+cd sbin-installer
+```
+
+```powershell
 .\build.ps1 -SkipMsi
 ```
 
@@ -66,13 +70,14 @@ packaging.
 To install a locally built binary to `C:\Program Files\sbin` and add it to `PATH`:
 
 ```powershell
-.\install.ps1
+.\install.ps1 -SourcePath .\dist\x64\installer.exe
 ```
 
 The script elevates itself if it is not already elevated, preferring `sudo` on
 Windows 11 22H2 and later and falling back to a UAC prompt. `-Force` skips the
-overwrite confirmation, and `-SourcePath` points it at a binary other than
-`.\dist\installer.exe`.
+overwrite confirmation. `-SourcePath` names the binary to install; use
+`.\dist\arm64\installer.exe` on ARM64. Its default, `.\dist\installer.exe`, is not a
+path `build.ps1` writes.
 
 ### Deploying with a management tool
 
@@ -185,7 +190,9 @@ Get-ChildItem 'C:\ProgramData\ManagedUtilities\logs\*\events.jsonl' | ForEach-Ob
 }
 ```
 
-Left alone, everything ages out on its own after 30 days.
+Day directories older than 30 days are removed only when a tool using this log
+convention runs again and writes a log entry. If none does, they stay until you
+delete them.
 
 ## Upgrading
 

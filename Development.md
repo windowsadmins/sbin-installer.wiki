@@ -107,7 +107,9 @@ see [Troubleshooting](Troubleshooting#version-reported-by---vers-is-not-the-rele
 `SIGNING_CERT_SUBJECT` environment variable. Nothing is hard-coded to a particular
 organization; without that variable and without `-CertificateThumbprint`, the build
 falls back to whatever usable certificate it finds, and produces unsigned output if
-there is none.
+there is none. Usable means any unexpired certificate that has the Code Signing
+usage or a private key, so check which one was picked, or pass
+`-CertificateThumbprint`.
 
 ```powershell
 .\build.ps1 -ListCerts
@@ -166,7 +168,9 @@ its version.
 
 The `examples/` directory is the closest thing to a fixture set: a copy-type `.pkg`
 source, an installer-type `.pkg` source, and a `.nupkg` with Chocolatey scripts.
-They are useful for manual verification of the archive install path.
+They are useful for manual verification of the archive install path, except that the
+installer-type example does not install as shipped: it has no `payload/`, and its
+`postinstall.ps1` looks for one relative to `$PSScriptRoot`, so it exits 1.
 
 ## CI
 

@@ -50,7 +50,7 @@ Every option accepts both the single-dash macOS form and the GNU double-dash for
 | `--allowUntrusted`, `-allowUntrusted` | flag | off | Accepted for macOS compatibility. No signature check is performed either way — see [Security Model](Security-Model). |
 | `--vers`, `-vers` | flag | off | Print `installer version <version>` and exit. |
 | `--config`, `-config` | flag | off | Print the parsed options as indented JSON and exit. |
-| `--temp-dir`, `-tempdir <path>` | string | `%TEMP%` | Directory to extract `.nupkg`/`.pkg` into. Use a short path to stay under `MAX_PATH`. Ignored for `.msi`. |
+| `--temp-dir`, `-tempdir <path>` | string | `%TEMP%` | Directory to extract `.nupkg`/`.pkg` into. Use a short path to stay under `MAX_PATH`. Applies to installs only; `--pkginfo` and `--query` always use `%TEMP%`. Ignored for `.msi`. |
 | `--help`, `-h`, `-?` | flag | — | Built-in help from the command-line parser. |
 
 Options that are parsed but have no wired behaviour are documented under

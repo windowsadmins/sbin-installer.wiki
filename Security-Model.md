@@ -35,13 +35,13 @@ Elevation is considered required when:
 | Condition | |
 |---|---|
 | A copy-type package's resolved destination begins with `C:\Program Files`, `C:\Windows`, `C:\ProgramData` or `C:\System`, or is exactly `C:\` | |
-| The package carries any `preinstall`, `postinstall`, `chocolateyBeforeInstall` or `chocolateyInstall` script | Regardless of what the script does |
+| An installer-type or script-only package carries a `preinstall`, `postinstall`, `chocolateyBeforeInstall` or `chocolateyInstall` script | Regardless of what the script does |
 
 Detection is a Windows administrator role check against the current process token.
 
-Two consequences worth noting. First, a package installing into a user-writable
-location with no scripts runs fine unelevated — but so does everything it copies,
-which means an unprivileged install is still an install. Second, the destination
+Two consequences worth noting. First, a copy-type package installing into a
+user-writable location runs unelevated, scripts included — the files are copied and
+the scripts run, which means an unprivileged install is still an install. Second, the destination
 check is a prefix match on a fixed list of paths; an install into some other
 protected location is not detected in advance and will simply fail on an access
 error mid-copy.
@@ -106,11 +106,15 @@ non-confidential and non-persistent.
 
 Nothing is sent off the machine. The tool makes no network requests of its own —
 though a package script certainly can, and `Get-ChocolateyWebFile` in the helper
-shim exists precisely to download.
+shim exists precisely to download. It accepts `-Checksum` and `-ChecksumType` and
+never verifies them, so a script that needs an integrity check has to compare the
+hash itself.
 
 Be aware that the log records package paths verbatim and the verbose MSI log
 records custom-action script output verbatim. If a script echoes a secret, it lands
-in a log file that is readable by any local user under `%ProgramData%`.
+in a log file that is readable by any local user under `%ProgramData%`. The same
+applies to a failed `.nupkg` or `.pkg` script: its full stdout and stderr are
+written to the tool log and `events.jsonl` as part of the `Install finished` message.
 
 ## Uninstall and destructive behaviour
 

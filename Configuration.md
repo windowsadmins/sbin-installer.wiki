@@ -9,7 +9,7 @@ reads from and writes to the machine.
 
 ### Tool log
 
-Every run appends into a directory named for the day. Utilities are invoked far too
+Every install appends into a directory named for the day. Utilities are invoked far too
 often to justify a directory per run, so the day directory is the session, and
 several utilities sharing the machine write into the same root.
 
@@ -68,7 +68,7 @@ that wrote it.
 One record, wrapped here for reading but emitted on a single line:
 
 ```json
-{"timestamp":"2026-09-04T09:14:22.417-07:00","level":"INFO","event_type":"message","tool":"sbin-installer","pid":"5284","invocation_id":"b81e4a92-73c5-4f0e-9a11-2d7c0f6e5b40","message":"Install finished: ExampleApp 2.4.0 exit 0"}
+{"timestamp":"2026-09-04T09:14:22.417-07:00","level":"INFO","event_type":"message","tool":"sbin-installer","pid":"5284","invocation_id":"b81e4a92-73c5-4f0e-9a11-2d7c0f6e5b40","message":"Install finished: package=\"C:\\packages\\ExampleApp.msi\" success=True exit=0 restart=None message=\"Installed ExampleApp 2.4.0\""}
 ```
 
 | Field | Value |
@@ -146,13 +146,14 @@ the day directory being deleted whole at 30 days.
 
 The log is enabled *before* conflicting products are removed, so the uninstall
 activity from conflict cleanup lands in the same file as the install that followed
-it. The path is printed in the install output as a `Log:` line and recorded in the
+it. The path is printed as a `Log:` line (with `--verbose` only) and recorded in the
 tool log.
 
 ### Custom-action script logs
 
 Not written by this tool, but read by it. When an MSI install fails,
-`sbin-installer` looks for these and appends their tails to its own error output:
+`sbin-installer` looks for these and appends their tails to its failure diagnostics
+(printed only with `--verbose`):
 
 Two layouts are checked for each of the three phases, current first, and the first
 one that exists is read. Current cimipkg writes one directory per package:
@@ -220,7 +221,12 @@ of the conventions work. The directory is always set, whether or not it exists.
 In addition, `$payloadRoot = $env:payloadRoot` is injected into the script text
 itself, so a script can use the bare `$payloadRoot` variable without setting it up.
 The injection goes after any leading `#Requires`, `[CmdletBinding(`, `param(` and
-blank lines.
+blank lines. Only the opening line of each is recognized, so a `param(` block that
+spans several lines, or a comment ahead of `param()`, can leave the script broken.
+Keep `param()` on one line with nothing but those items above it.
+
+Because the script runs from a copy in `%TEMP%`, `$PSScriptRoot` points there, not
+at `scripts\`. Use `$payloadRoot` to reach package files.
 
 ```powershell
 $binary = Join-Path $payloadRoot 'tools\myapp.exe'
@@ -264,8 +270,9 @@ script must have 5.1 semantics, declare that inside the script.
 | `%TEMP%\sbin-wrapper-<guid>.ps1` | The `.pkg` script wrapper — always `%TEMP%`, not affected by `--temp-dir` |
 | `%TEMP%\chocolatey-helpers-<guid>.ps1` | The extracted helper shim — always `%TEMP%` |
 
-`--temp-dir` is created if missing; if it cannot be created the tool warns and uses
-`%TEMP%` instead. Its purpose is keeping extracted paths short:
+`--temp-dir` applies to installs only; `--pkginfo` and `--query` always use `%TEMP%`.
+It is created if missing; if it cannot be created the tool warns and uses `%TEMP%`
+instead. Its purpose is keeping extracted paths short:
 
 ```powershell
 installer --pkg C:\packages\deeply-nested.nupkg --temp-dir C:\Temp

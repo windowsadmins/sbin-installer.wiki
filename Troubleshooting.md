@@ -13,10 +13,10 @@ day, name that day instead, or search the retained set at once:
 Select-String -Path 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer.log' -Pattern 'Install finished'
 ```
 
-Every run writes an `Install requested` line and a matching `Install finished` line
+Every install writes an `Install requested` line and a matching `Install finished` line
 with the exit code, so the log answers "did it run, and what did it decide" without
 reproducing the failure. For MSI failures the verbose Windows Installer log named
-in that entry is the next stop.
+in the `MSI verbose log:` line is the next stop.
 
 Raise the console detail with `--verbose`, which prints every log line the install
 collected rather than the filtered subset:
@@ -38,23 +38,14 @@ Please run with elevation:
 **Cause.** The tool decided elevation was needed and the current token is not an
 administrator. That decision is made when the resolved destination starts with
 `C:\Program Files`, `C:\Windows`, `C:\ProgramData` or `C:\System`, is exactly
-`C:\`, or when the package carries any script at all.
+`C:\`, or when an installer-type or script-only package carries a script. A
+copy-type package is judged by its destination alone, with or without scripts.
 
 **Fix.** Run from an elevated shell. On Windows 11 22H2 and later `sudo` works; a
 management agent running as SYSTEM is already elevated.
 
 **Note.** The check happens before any work, so nothing was partially installed.
 There is no prompt and no auto-elevation.
-
----
-
-## A package with scripts is refused even though it installs to a user directory
-
-**Cause.** Any package carrying a pre/post or Chocolatey script is treated as
-needing elevation, regardless of where its payload goes. This is a blanket rule,
-not an analysis of the script.
-
-**Fix.** Run elevated, or ship the package without scripts.
 
 ---
 
@@ -69,8 +60,8 @@ code.
 
 **What to check.**
 
-- The message contains the script's combined stdout and stderr. With `--verbose`
-  every captured line is printed.
+- The script's combined stdout and stderr is in the `Installation failed:` message
+  and in the tool log. `--verbose` adds nothing on a script failure.
 - A pre-script failure means the payload was never copied. A post-script failure
   means it *was* — the copy is not rolled back.
 - The extraction directory is deleted on every exit path, failures included, so the
@@ -169,7 +160,9 @@ That change needs a reboot to take effect for all processes.
 with just that — on any non-3010 error it reads back the verbose log it just wrote
 and appends the lines that explain it.
 
-**What to read.** In the console output, everything after:
+**What to read.** Run with `--verbose`; without it only the last diagnostic line
+appears, inside `Installation failed:`. In the verbose console output, read
+everything after:
 
 ```text
 --- failure diagnostics from MSI log ---
@@ -191,7 +184,8 @@ script printed, check that one of those two paths exists for the product. Older
 builds of this tool read only the flat name and so found nothing for any package
 built by current cimipkg.
 
-The full log is at the path printed as `Log:` in the output:
+The full log is at the path printed as `Log:` (with `--verbose` only) and recorded
+in the tool log:
 
 ```powershell
 Get-Content 'C:\ProgramData\ManagedUtilities\logs\2026-09-03\sbin-installer\cimian_msi_myapp_20260903_091402.log' -Tail 200
@@ -208,8 +202,7 @@ Select-String -Path 'C:\ProgramData\ManagedUtilities\logs\*\sbin-installer\cimia
 ## Installation aborted with a pending Windows reboot message
 
 **Cause.** The MSI carries a LaunchCondition that refuses to install while a reboot
-is pending — a common guard in cimipkg-built packages, because installing over a
-pending file-rename operation is how you get a half-installed product. The
+is pending — a guard that cimipkg-built packages carry. The
 condition's description is logged verbatim and is picked up by the diagnostics
 extractor.
 
@@ -217,10 +210,6 @@ extractor.
 
 ```powershell
 Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
-```
-
-```powershell
-Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue
 ```
 
 Note that `sbin-installer` itself passes `REBOOT=ReallySuppress`, so it will never
@@ -233,6 +222,9 @@ reboot the machine on its own.
 ```text
 Windows Installer busy (another MSI transaction active) - waiting before installing
 ```
+
+This line and the 10-minute one below are printed only with `--verbose`, after the
+install returns.
 
 **Cause.** Windows permits one MSI execute sequence machine-wide. Another agent —
 Windows Update, a management client, a user double-clicking an installer — holds
@@ -272,7 +264,7 @@ not the conflict logic.
 **Cause.** A removal threw. This was a real failure mode: the removal path caught
 `InstallerException` and nothing else, so any other exception escaped and failed the
 whole install under that generic message. The signature is that neither `Removed:`
-nor `Warning: could not remove` appears between
+nor `Warning: could not remove` (both printed only with `--verbose`) appears between
 `Removing 1 conflicting product(s)` and the failure — the throw is inside the
 uninstall, not in how its result was handled. It was seen on a product registered
 under the MSI's `UpgradeCode` while not actually installed, which threw
@@ -281,7 +273,7 @@ could then never update on that machine again, failing identically on every new
 version.
 
 **Fix.** Upgrade `sbin-installer`. A failed conflict removal no longer aborts the
-install, however it failed: the run now logs
+install, however it failed: the run now logs (printed only with `--verbose`)
 `Warning: could not remove <product> (<ExceptionType>): <message>. Continuing with
 the install.` and proceeds. If you still need the machine unstuck on an older build,
 clear the stale registration by hand with `msiexec /x <ProductCode>` or by removing
@@ -324,6 +316,8 @@ the MSI.
 ```text
 WARNING: 3 pre-existing file(s) went missing during install!
 ```
+
+This summary line is printed only with `--verbose`.
 
 **Cause.** The destination is inventoried before a copy-type install and re-checked
 afterwards. The copy itself never deletes, so something else did — a script in the

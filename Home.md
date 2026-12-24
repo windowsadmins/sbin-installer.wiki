@@ -64,8 +64,8 @@ Full detail on both steps is in [Installation](Installation) and the
 - No package database, no receipts store, no `--forget`. For `.msi` packages the
   Windows Installer product registration *is* the receipt; for `.nupkg` and `.pkg`
   nothing is recorded beyond the tool's own log file.
-- No dependency resolution. `dependencies` in package metadata is read and
-  displayed, never acted on.
+- No dependency resolution. `dependencies` in package metadata is never acted on
+  (`--pkginfo` shows a count for `.nupkg`).
 - No download. The argument is a local (or UNC) path, never a package name.
 - No signature enforcement. `--allowUntrusted` is accepted for macOS
   command-line compatibility but the tool performs no signature check to waive —

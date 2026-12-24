@@ -127,9 +127,10 @@ orchestration's job.
 
 Probably waiting for Windows Installer. Only one MSI transaction can run
 machine-wide, and rather than failing with 1618 the tool waits on the
-`Global\_MSIExecute` mutex for up to ten minutes. With `--verbose` you will see
-`Windows Installer busy (another MSI transaction active) - waiting before
-installing`. The other possibility is a package script with no timeout — there is
+`Global\_MSIExecute` mutex for up to ten minutes. Nothing is shown while it waits;
+with `--verbose` the line `Windows Installer busy (another MSI transaction active) -
+waiting before installing` appears after the install returns. To check while it
+hangs, run `Get-Process msiexec`. The other possibility is a package script with no timeout — there is
 no script timeout at all.
 
 ### Where are the logs?
@@ -147,9 +148,10 @@ is what now retires the verbose logs too. Details on
 ### A 1603 tells me nothing. What now?
 
 The tool already dug for you. On any Windows Installer failure it reads back the
-verbose log and prints the custom-action script output, any LaunchCondition text,
+verbose log and, with `--verbose`, prints the custom-action script output, any LaunchCondition text,
 and the failing action with its `Return value 3`, under a
-`--- failure diagnostics from MSI log ---` header. It also appends the tail of the
+`--- failure diagnostics from MSI log ---` header. Without `--verbose` only the last
+of those lines is shown, inside `Installation failed:`. It also appends the tail of the
 cimipkg script log — `%ProgramData%\ManagedInstalls\logs\packages\<ProductName>\`
 for current packages, the older flat `cimipkg-<ProductName>-Cimian<Phase>.log` at
 the logs root for ones built before that change — which is the only place a cimipkg

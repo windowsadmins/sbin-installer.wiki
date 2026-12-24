@@ -37,8 +37,6 @@ before installing:
 | `ProductVersion` | Log lines and the success message |
 | `UpgradeCode` | Finding other installed versions of the same product to remove first |
 | `ProductCode` | Excluding the exact product being installed from the conflict list |
-| `ARPINSTALLLOCATION` | Reported install location |
-| `Directory` table, row `INSTALLFOLDER` | Fallback install location when `ARPINSTALLLOCATION` is absent |
 
 None of these are required — every read is wrapped and a failure just leaves the
 value empty, with `ProductName` defaulting to `Unknown`. A product named `Unknown`
@@ -121,7 +119,16 @@ reduced to its last segment: `com.example.tools.SampleTask` displays as
 | `tools/chocolateyBeforeInstall.ps1` | Before the content copy |
 | `tools/chocolateyInstall.ps1` | After the content copy |
 
-Both are optional. `sbin-installer` runs `chocolateyBeforeInstall.ps1` on every
+Both are optional. `sbin-installer` does not run `chocolateyBeforeModify.ps1`, which
+is where cimipkg puts the preinstall script, so the preinstall script of a
+cimipkg-built `.nupkg` is not executed; use `.msi` if you need it.
+
+`scripts/preinstall.ps1` and `scripts/postinstall.ps1` inside a `.nupkg` also run,
+and each takes precedence over the Chocolatey script for the same phase. They are
+run as [`.pkg` scripts](#scripts-1), and because `scripts/` is not excluded from
+the content, it is copied along with it.
+
+`sbin-installer` runs `chocolateyBeforeInstall.ps1` on every
 install, including a fresh one — the Chocolatey engine's before-modify hook only
 fires on upgrade or uninstall.
 
@@ -138,6 +145,10 @@ Get-EnvironmentVariable             Update-SessionEnvironment
 Write-ChocolateySuccess             Write-ChocolateyFailure
 ```
 
+These are simplified versions. `Get-ChocolateyWebFile` accepts `-Checksum` and
+`-ChecksumType` but never verifies them, and `Install-ChocolateyPackage` takes a
+local `-File` or `-File64` only, with no `-Url`.
+
 Anything outside that list is undefined and the script will fail on it. No
 Chocolatey uninstall script is executed — `chocolateyUninstall.ps1` is never
 invoked by this tool.
@@ -145,9 +156,11 @@ invoked by this tool.
 ### Content placement
 
 Payload for a `.nupkg` is "everything except the metadata": all files under the
-extraction root, excluding the `_rels`, `package` and `tools` directories and any
-`*.nuspec`. So `lib/`, `content/` and loose root files are content; `tools/` is
-scripts.
+extraction root, excluding `*.nuspec`, anything whose path starts with `_rels`,
+`package` or `tools` (a root file such as `package.json` included), and anything
+inside a folder with one of those three names at any depth. So `lib/`, `content/`
+and most loose root files are content; `tools/` is scripts. `[Content_Types].xml`
+is copied to the destination with the content.
 
 Because a nuspec has no `install_location`, the destination is inferred:
 
@@ -228,6 +241,10 @@ PowerShell 5.1, always with `-ExecutionPolicy Bypass`. The working directory is 
 extraction root, *not* `payload/`. The payload path is provided in four environment
 variables, and is also injected into the script as `$payloadRoot` before execution —
 see [Configuration](Configuration#environment-variables-visible-to-scripts).
+
+The script runs from a rewritten copy in `%TEMP%`, so `$PSScriptRoot` does not point
+at `scripts/`. A `param(` block spanning several lines, or a comment ahead of
+`param()`, can be broken by the injected assignment.
 
 ---
 
