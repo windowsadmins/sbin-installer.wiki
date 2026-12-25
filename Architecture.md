@@ -29,7 +29,7 @@ flowchart TD
     C -->|--vers / --config| Z[Print and exit]
     C -->|--dominfo / --volinfo| Z
     C -->|no package path| E[Error, exit 1]
-    C -->|--pkginfo / --query| F[Extract, read metadata, print, delete temp]
+    C -->|--pkginfo / --query| F[Read metadata and print; archives are extracted to temp, then deleted]
     C -->|default| G{Extension}
     G -->|.msi| H[MsiInstaller]
     G -->|.nupkg / .pkg| I[PackageInstaller]
@@ -149,7 +149,7 @@ flowchart TD
     E --> F[Wait for Global\_MSIExecute to be free]
     F --> G[InstallProduct with REBOOT=ReallySuppress ALLUSERS=1]
     G -->|1618| H[Wait again, retry once]
-    G -->|3010| I[Success, restart required]
+    G -->|3010 or 1641| I[Success, restart required]
     G -->|other error| J[Mine the verbose log for diagnostics]
     G -->|ok| K[Success]
 ```
@@ -194,7 +194,7 @@ inspected the installer is treated as idle, so a permissions quirk never blocks 
 install. A 1618 that arrives anyway (a race after the check) triggers one more wait
 and one retry.
 
-**3010 is success.** `ERROR_SUCCESS_REBOOT_REQUIRED` is reported as a successful
+**3010 is success.** `ERROR_SUCCESS_REBOOT_REQUIRED`, like 1641, is reported as a successful
 install with `RestartAction` set to `restart`, and the process exits 0.
 
 ### Failure diagnostics

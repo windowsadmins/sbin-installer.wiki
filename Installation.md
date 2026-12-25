@@ -75,9 +75,8 @@ To install a locally built binary to `C:\Program Files\sbin` and add it to `PATH
 
 The script elevates itself if it is not already elevated, preferring `sudo` on
 Windows 11 22H2 and later and falling back to a UAC prompt. `-Force` skips the
-overwrite confirmation. `-SourcePath` names the binary to install; use
-`.\dist\arm64\installer.exe` on ARM64. Its default, `.\dist\installer.exe`, is not a
-path `build.ps1` writes.
+overwrite confirmation. `-SourcePath` names the binary to install; its default is
+`.\dist\x64\installer.exe`, or `.\dist\arm64\installer.exe` on ARM64.
 
 ### Deploying with a management tool
 

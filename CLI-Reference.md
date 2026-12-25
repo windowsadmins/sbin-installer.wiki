@@ -95,16 +95,18 @@ installer --pkg C:\packages\myapp.pkg --target D
 `--query` prints one value and nothing else, which makes it usable in scripts.
 Keys are matched case-insensitively.
 
-| Key | `.msi` / `.pkg` source | `.nupkg` source |
-|---|---|---|
-| `RestartAction` | `restart_action` from `build-info.yaml` | always `None` |
-| `name` | `name` from `build-info.yaml` | `.nuspec` `title`, else `id` |
-| `version` | `version` from `build-info.yaml` | `.nuspec` `version` |
-| `description` | `description` | `.nuspec` `description` |
-| `author` | `author` | `.nuspec` `authors` |
-| `license` | `license` | `.nuspec` `license`, else `licenseUrl` |
-| `id` | `name` | `.nuspec` `id` |
-| `packagetype` | `Pkg` / `Msi` | `Nupkg` |
+| Key | `.msi` source | `.pkg` source (`build-info.yaml`) | `.nupkg` source |
+|---|---|---|---|
+| `RestartAction` | always `None` | `restart_action` | always `None` |
+| `name` | `ProductName` | `name` | `.nuspec` `title`, else `id` |
+| `version` | `ProductVersion` | `version` | `.nuspec` `version` |
+| `description` | `ARPCOMMENTS` | `description` | `.nuspec` `description` |
+| `author` | `Manufacturer` | `author` | `.nuspec` `authors` |
+| `license` | empty | `license` | `.nuspec` `license`, else `licenseUrl` |
+| `id` | `ProductCode` | `name` | `.nuspec` `id` |
+| `packagetype` | `Msi` | `Pkg` | `Nupkg` |
+
+The `.pkg` values are also read from the [`product:` block](Package-Format#build-infoyaml-keys).
 
 An unrecognised key prints `Unknown query flag: <flag>` and exits 0.
 
@@ -112,7 +114,7 @@ An unrecognised key prints `Unknown query flag: <flag>` and exits 0.
 installer --query version --pkg C:\packages\myapp.nupkg
 ```
 
-Name and version fall back to the filename when the metadata is absent: a trailing
+For `.nupkg` and `.pkg`, name and version fall back to the filename when the metadata is absent: a trailing
 `-v1.2.3`-style suffix is stripped for the name, and the first dotted numeric run in
 the filename is used as the version.
 
@@ -123,7 +125,9 @@ the filename is used as the version.
 Prints package type, name, version and description, then format-specific fields —
 for `.nupkg` the nuspec id, authors, owners, project URL, license, tags, copyright
 and dependency count; for `.pkg` the author, install location, target and restart
-action. It always ends with the payload file count and which scripts were found.
+action. Both end with the payload file count and which scripts were found. For `.msi`
+it prints the name, version, description, author, product code and upgrade code from
+the `Property` table.
 
 ```powershell
 installer --pkginfo --pkg C:\packages\myapp.nupkg
@@ -131,7 +135,7 @@ installer --pkginfo --pkg C:\packages\myapp.nupkg
 
 Adding `--plist` emits an XML plist dictionary with `Name`, `Version`,
 `Description`, `PackageType` and either `RestartAction` (`.pkg`) or `Authors` and
-`Id` (`.nupkg`).
+`Id` (`.nupkg` and `.msi`).
 
 ### `--dominfo`
 

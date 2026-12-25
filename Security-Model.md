@@ -35,7 +35,7 @@ Elevation is considered required when:
 | Condition | |
 |---|---|
 | A copy-type package's resolved destination begins with `C:\Program Files`, `C:\Windows`, `C:\ProgramData` or `C:\System`, or is exactly `C:\` | |
-| An installer-type or script-only package carries a `preinstall`, `postinstall`, `chocolateyBeforeInstall` or `chocolateyInstall` script | Regardless of what the script does |
+| An installer-type or script-only package carries a `preinstall`, `postinstall`, `chocolateyBeforeModify`, `chocolateyBeforeInstall` or `chocolateyInstall` script | Regardless of what the script does |
 
 Detection is a Windows administrator role check against the current process token.
 

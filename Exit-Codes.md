@@ -13,7 +13,7 @@ came from Windows Installer, not from `sbin-installer`.
 |---|---|
 | `0` | Success. Also returned for an install that requires a reboot, and for all informational modes (`--vers`, `--config`, `--pkginfo`, `--query`, `--dominfo`, `--volinfo`) |
 | `1` | Any failure that is not a script exit code or a Windows Installer error |
-| `<script exit code>` | A `preinstall`, `postinstall`, `chocolateyBeforeInstall` or `chocolateyInstall` script exited non-zero; that code is the process exit code |
+| `<script exit code>` | A `preinstall`, `postinstall` or Chocolatey script exited non-zero; that code is the process exit code, except `3010` and `1641` from a Chocolatey script, which count as success |
 | `<MSI error code>` | Windows Installer raised an error; see the table below |
 
 `--help` and argument parse errors are handled by the command-line parser and exit
@@ -45,8 +45,9 @@ exit $p.ExitCode
 ```
 
 A vendor installer that returns 3010 through a script is **not** translated to
-success — that translation only happens for errors raised by the Windows Installer
-API on a `.msi`. Handle it in the script if you want it treated as success:
+success from a `preinstall` or `postinstall` script. It is from a Chocolatey script,
+where 3010 and 1641 count as success and the pending restart is only noted in the
+log. In the other scripts, handle it if you want it treated as success:
 
 ```powershell
 $p = Start-Process -FilePath (Join-Path $payloadRoot 'setup.exe') -ArgumentList '/S' -Wait -PassThru
@@ -76,6 +77,7 @@ Windows Installer codes; the ones handled specially or seen most often:
 | `1625` | `ERROR_INSTALL_PACKAGE_REJECTED` | Passed through. Usually a policy or SecureRepair rejection |
 | `1638` | `ERROR_PRODUCT_VERSION` | Passed through |
 | `3010` | `ERROR_SUCCESS_REBOOT_REQUIRED` | **Mapped to success, exit 0**, with `Restart required: restart` printed |
+| `1641` | `ERROR_SUCCESS_REBOOT_INITIATED` | Treated the same as `3010` |
 
 Any other Windows Installer error not listed here is passed through unchanged.
 
@@ -85,13 +87,10 @@ There are two independent restart signals and they do not share a mechanism:
 
 | Source | How it surfaces |
 |---|---|
-| `.msi` returning 3010 | `Restart required: restart` printed, exit 0, `restart=restart` in the log |
+| `.msi` returning 3010 or 1641 | `Restart required: restart` printed, exit 0, `restart=restart` in the log |
 | `.pkg` with `restart_action` set in `build-info.yaml` | `Restart required: <value>` printed after a successful install, exit 0. Also readable up front with `--query RestartAction` |
 
 `.nupkg` packages never report a restart action.
-
-Do not rely on the line or the exit code alone to detect that an `.msi` install
-needs a reboot; the current code may finish a 3010 as a plain success.
 
 Neither signal reboots the machine, and neither is written anywhere a management
 tool can find later except the tool log. If your orchestration needs a reboot

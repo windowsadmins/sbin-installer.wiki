@@ -74,6 +74,7 @@ package.nupkg
 ├── _rels/
 │   └── .rels
 ├── tools/
+│   ├── chocolateyBeforeModify.ps1
 │   ├── chocolateyBeforeInstall.ps1
 │   └── chocolateyInstall.ps1
 └── lib/
@@ -116,21 +117,22 @@ reduced to its last segment: `com.example.tools.SampleTask` displays as
 
 | File | When it runs |
 |---|---|
+| `tools/chocolateyBeforeModify.ps1` | Before the content copy, ahead of any other pre-script |
 | `tools/chocolateyBeforeInstall.ps1` | Before the content copy |
 | `tools/chocolateyInstall.ps1` | After the content copy |
 
-Both are optional. `sbin-installer` does not run `chocolateyBeforeModify.ps1`, which
-is where cimipkg puts the preinstall script, so the preinstall script of a
-cimipkg-built `.nupkg` is not executed; use `.msi` if you need it.
+All are optional. `chocolateyBeforeModify.ps1` is where cimipkg puts the preinstall
+script of a `.nupkg`.
 
 `scripts/preinstall.ps1` and `scripts/postinstall.ps1` inside a `.nupkg` also run,
 and each takes precedence over the Chocolatey script for the same phase. They are
 run as [`.pkg` scripts](#scripts-1), and because `scripts/` is not excluded from
 the content, it is copied along with it.
 
-`sbin-installer` runs `chocolateyBeforeInstall.ps1` on every
-install, including a fresh one — the Chocolatey engine's before-modify hook only
-fires on upgrade or uninstall.
+`sbin-installer` runs `chocolateyBeforeModify.ps1` on every install, including a
+fresh one, whereas the Chocolatey engine only fires it on upgrade or uninstall. A
+Chocolatey script that throws or ends with a non-zero `exit` fails the install;
+3010 and 1641 count as success.
 
 Chocolatey scripts are executed with a helper shim dot-sourced ahead of them, so a
 useful subset of the Chocolatey helper functions is available without Chocolatey
@@ -158,9 +160,9 @@ invoked by this tool.
 Payload for a `.nupkg` is "everything except the metadata": all files under the
 extraction root, excluding `*.nuspec`, anything whose path starts with `_rels`,
 `package` or `tools` (a root file such as `package.json` included), and anything
-inside a folder with one of those three names at any depth. So `lib/`, `content/`
-and most loose root files are content; `tools/` is scripts. `[Content_Types].xml`
-is copied to the destination with the content.
+inside a folder with one of those three names at any depth, as well as the
+`[Content_Types].xml` and `.signature.p7s` files at the root. So `lib/`, `content/`
+and most loose root files are content; `tools/` is scripts.
 
 Because a nuspec has no `install_location`, the destination is inferred:
 
@@ -197,7 +199,10 @@ package.pkg
 ### `build-info.yaml` keys
 
 The installer's YAML reader ignores unmatched properties, so unknown keys are
-silently dropped. These are the keys it binds:
+silently dropped. It also reads the `product:` block cimipkg writes, filling an empty
+`name`, `version`, `description`, `license` or `homepage` from the key of the same
+name (`url` for `homepage`), and `author` from `developer`. These are the top-level
+keys it binds:
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
@@ -386,7 +391,7 @@ installer --pkg C:\packages\test-package.1.2.3.nupkg
 |---|---|---|---|
 | Metadata | MSI `Property` table | `.nuspec` | `build-info.yaml` |
 | Explicit install location | Yes (MSI directory table) | No — inferred | Yes (`install_location`) |
-| Pre-script | MSI custom action | `tools/chocolateyBeforeInstall.ps1` | `scripts/preinstall.ps1` |
+| Pre-script | MSI custom action | `tools/chocolateyBeforeModify.ps1`, `tools/chocolateyBeforeInstall.ps1` | `scripts/preinstall.ps1` |
 | Post-script | MSI custom action | `tools/chocolateyInstall.ps1` | `scripts/postinstall.ps1` |
 | Uninstall support | Yes, via Windows Installer | No | No |
 | Upgrade / supersede | Yes, via `UpgradeCode` | No | No |

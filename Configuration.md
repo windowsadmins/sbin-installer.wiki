@@ -240,7 +240,7 @@ the files are already there.
 
 | Variable | Value |
 |---|---|
-| `ChocolateyPackageName` | The script's own filename without extension — i.e. `chocolateyInstall` or `chocolateyBeforeInstall`, **not** the package id |
+| `ChocolateyPackageName` | The script's own filename without extension — i.e. `chocolateyInstall`, `chocolateyBeforeInstall` or `chocolateyBeforeModify`, **not** the package id |
 | `ChocolateyPackageFolder` | The extraction directory |
 | `ChocolateyPackageVersion` | The literal string `unknown` |
 
